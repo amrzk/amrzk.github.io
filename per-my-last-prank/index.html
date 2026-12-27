@@ -840,12 +840,14 @@ A.person = (x, y, a, L, o = {}) => {
   const ch = atlas.characters[L.sprite], sheet = ch && img[ch.sheet]; if (!sheet) return plain(x, y, a, L, o);
   const cx = Math.cos(a), side = Math.abs(cx) > .75, dir = side ? '_side' : Math.sin(a) < 0 ? '_back' : '_front', want = o.state || (o.dance ? 'dance' : o.moving ? 'walk' : 'idle');
   const key = [want + dir, want + '_front', (o.moving ? 'walk' : 'idle') + dir].find(k => ch.states[k]), st = ch.states[key], z = A.size(L), cyc = STRIDE[want] * z, f = st.frames[o.still ? 0 : st.loop === false ? Math.min(st.frames.length - 1, Math.floor((o.k ?? 1) * st.frames.length)) : Math.floor(cyc && o.moving && o.dist ? o.dist * T / cyc * st.frames.length : (o.t || 0) * st.fps) % st.frames.length], k = ch.scale, flip = key.endsWith('_side') && cx < 0 ? -1 : 1;
-  c.save(); c.translate(x, y); if (want !== 'peek') { c.fillStyle = 'rgba(15,15,35,.28)'; c.beginPath(); c.ellipse(0, 2, 17 * z, 6 * z, 0, 0, 7); c.fill(); }
-  c.translate(0, -(o.jump || 0) - (want === 'peek' ? 80 * (1 - z) : 0)); c.scale(z, z); // whoever hides still peeks over the top
+  c.save(); c.translate(x, y); if (want !== 'peek' && !o.bare) { c.fillStyle = 'rgba(15,15,35,.28)'; c.beginPath(); c.ellipse(0, 2, 17 * z, 6 * z, 0, 0, 7); c.fill(); }
+  c.translate(0, -(o.jump || 0) - (want === 'peek' && !o.bare ? 80 * (1 - z) : 0)); c.scale(z, z); // whoever hides still peeks over the top
   c.imageSmoothingQuality = 'high'; c.save(); c.scale(flip * k, k); c.drawImage(L.tint ? tint(ch, L.tint) : sheet, f[0], f[1], f[2], f[3], -ch.anchor[0], -ch.anchor[1], f[2], f[3]); c.restore();
   if (o.hat && want !== 'peek') { const h = want === 'sneak' ? -82 : -91, hx = side ? flip * 4 : 0; A.poly([[hx - 9, h], [hx + 9, h], [hx, h - 23]], '#ff7f9c'); A.el(hx, h - 24, 4, 4, '#ffcf3f', 1.6); }
   c.restore();
 };
+// Only the legs, lying flat with the shoes to the right and the toes up. The knees are at x, y.
+A.legs = (x, y, L) => { const ch = atlas.characters[L.sprite], sheet = ch && img[ch.sheet]; if (!sheet) return; const f = ch.states.idle_side.frames[0], z = A.size(L) * ch.scale, top = 189; c.save(); c.translate(x, y); c.rotate(-Math.PI / 2); c.scale(z, z); c.drawImage(sheet, f[0], f[1] + top, f[2], f[3] - top, -ch.anchor[0], 0, f[2], f[3] - top); c.restore(); };
 for (const id in base) A.S[id] = (x, y, w, h, t, o, s) => {
   const size = `${id}_${Math.round(w / T)}x${Math.round(h / T)}`, off = id === 'console' && s && s.camOff > 0 ? '_off' : (o && o.def.side === 'n' ? '_n' : ''), p = atlas.props[size + off] || atlas.props[size];
   if (!p || !img[p.sheet]) return base[id](x, y, w, h, t, o, s);
@@ -918,6 +920,35 @@ for (const id in A.S) { const plain = A.S[id]; A.S[id] = (x, y, w, h, t, o, s) =
   if (id === 'ball') c.translate(0, -Math.abs(Math.sin(t * 2)) * 2);
   piece(o.id); if (id === 'console' && s && s.camOff > 0) { const p = L.at[o.id]; c.fillStyle = 'rgba(8,10,14,.8)'; c.fillRect(p[4] + 4, p[5] + 3, p[2] / 2 - 8, 21); } c.restore(); }; }
 A.top = o => L && L.at[o.id] ? L.at[o.id][5] : top(o);
+// ---------- Hiding. calm goes from 1 (nobody about) to 0 (Dola is close), since is how long the player has been in there.
+const leaf = (x, y, a, len, w, col) => { c.save(); c.translate(x, y); c.rotate(a); c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(-w, -len * .35, -w * .8, -len * .8, 0, -len); c.bezierCurveTo(w * .8, -len * .8, w, -len * .35, 0, 0); c.fillStyle = col; c.fill(); c.strokeStyle = 'rgba(20,60,30,.45)'; c.lineWidth = .8; c.beginPath(); c.moveTo(0, -1); c.lineTo(0, -len * .85); c.stroke(); c.restore(); };
+const GREEN = ['#4f9a58', '#3b7f46', '#6bb36f'], crop = (p, y0, y1) => c.drawImage(L.sheet, p[0], p[1] + y0, p[2], y1 - y0, p[4], p[5] + y0 / 2, p[2] / 2, (y1 - y0) / 2);
+// The player stands in the pot and pretends to be the plant: branches in both hands, a flower on top. When Dola comes near, the smile goes and the flower wilts.
+A.inPlant = (o, who, t, calm, since) => {
+  const p = L && L.at[o.id]; if (!p) return false; const X = p[4] + 18, soil = p[5] + 57, z = A.size(who), scared = calm < .5, shake = (1 - calm) * Math.sin(t * 42) * .7, sway = calm * Math.sin(t * 2.1) * .09, drop = Math.max(0, 1 - since * 5) * 26 - Math.sin(Math.min(1, since * 2.2) * Math.PI) * 3;
+  c.save(); c.translate(X, soil); c.save(); c.scale(1.35, .92); c.rotate(sway * .5); c.translate(-X, -soil); crop(p, 0, 112); c.restore();
+  c.save(); c.translate(shake, 0); c.rotate(sway); c.beginPath(); c.rect(-70, -140, 140, 162); c.clip(); const feet = 27 * z - drop + (1 - calm) * 5; c.translate(0, feet);
+  const arms = [-1, 1].map(k => scared ? [k * 23 * z, -42 * z, k * (1.9 + .1 * Math.sin(t * 30))] : [k * 25 * z, -69 * z, k * (.35 + .16 * Math.sin(t * 2.1 + k))]);
+  for (const [x, y, a] of arms) for (let i = -1; i < 2; i++) leaf(x, y + 2, a + i * .55, 22 - Math.abs(i) * 5, 5, GREEN[i + 1]);
+  A.person(0, 0, Math.PI / 2, who, { t, state: scared ? 'caught' : 'celebrate', still: true, bare: true });
+  const top = -92 * z; for (let i = -2; i < 3; i++) leaf(i * 4, top + 4 + Math.abs(i) * 1.5, i * .5 * (scared ? 1.7 : 1), 15 - Math.abs(i) * 2, 3.6, GREEN[(i + 5) % 3]);
+  { const a = scared ? 1.9 : Math.sin(t * 2.1) * .2, h = 19, fx = Math.sin(a) * h, fy = top - (scared ? 8 : 0) - Math.cos(a) * h; c.strokeStyle = '#3b7f46'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, top + 3); c.quadraticCurveTo(0, top - 14, fx, fy); c.stroke(); for (let i = 0; i < 6; i++) { const q = i * Math.PI / 3 + a; A.el(fx + Math.cos(q) * 4.6, fy + Math.sin(q) * 4.6, 3.3, 3.3, scared ? '#d9cfc0' : '#fff', .5); } A.el(fx, fy, 3.2, 3.2, '#e9b93a', .5);
+    if (!scared) { const u = t * .9, bx = fx + Math.cos(u) * 20, by = fy - 5 + Math.sin(u * 2.3) * 7, fl = .3 + .7 * Math.abs(Math.sin(t * 13)); for (const k of [-1, 1]) A.el(bx + k * 3.4 * fl, by, 3.6 * fl, 4.4, '#e88a3a', .6); A.el(bx, by, .9, 4, '#33241a', 0); } }
+  if (scared) for (const k of [0, 1]) { const u = (t * .9 + k * .5) % 1; c.globalAlpha = 1 - u; A.el((k ? 1 : -1) * (19 + u * 4) * z, (-74 + u * 26) * z, 2, 3.2, '#8fd0ee', .5); c.globalAlpha = 1; }
+  c.restore();
+  for (const [x, a, l, i] of [[-8, -.75, 19, 1], [8, .75, 19, 0], [-4, -.3, 15, 2], [5, .25, 14, 1]]) leaf(x + shake, 4, a + sway, l, 4.6, GREEN[i]);
+  c.beginPath(); c.moveTo(-19, 0); c.lineTo(-13.5, 0); c.ellipse(0, 0, 13.5, 4.6, 0, Math.PI, 0, true); c.lineTo(19, 0); c.lineTo(19, 32); c.lineTo(-19, 32); c.closePath(); c.clip(); c.translate(-X, -soil); crop(p, 110, p[3]);
+  c.restore(); return true;
+};
+// The player lies under the sofa, which is not quite tall enough: it rides up, the face looks out below and the shoes stick out at the end until Dola comes near.
+A.underSofa = (o, who, t, calm, since) => {
+  const p = L && L.at[o.id]; if (!p) return false; const x = p[4], F = p[5] + 56, z = A.size(who), scared = calm < .5, inn = Math.min(1, since * 4), lift = (17 + calm * Math.sin(t * 2.4) * 1.3) * inn + (1 - calm) * Math.sin(t * 40) * .5, roof = p[5] + 51 - lift, out = calm * inn;
+  c.save(); c.fillStyle = 'rgba(8,8,10,.35)'; c.beginPath(); c.ellipse(x + 49, F + 1, 52, 5, 0, 0, 7); c.fill();
+  c.fillStyle = '#121214'; c.fillRect(x + 5, roof - 3, 88, F - roof + 3);
+  A.legs(x + 78 + out * 13, F - 7 * z + calm * Math.sin(t * 3.1) * .6, who);
+  c.save(); c.beginPath(); c.rect(x + 5, roof - 2, 88, F - roof + 2); c.clip(); A.person(x + 32 + calm * Math.sin(t * .8) * 3, F - 10 + 71 * z, Math.PI / 2, who, { t, state: scared ? 'caught' : 'peek', still: true, bare: true }); c.restore();
+  c.translate(x + 49, roof); c.rotate(calm * Math.sin(t * 2.4) * .008); c.translate(-x - 49, -roof - lift); piece(o.id); c.restore(); return true;
+};
 const using = (s, x, y) => [s.p, s.d, ...s.npcs].some(q => (q.x | 0) === x && Math.abs(q.y - y - .5) < .6 && (q.lift > 0 || q.path && q.path[0] && q.path[0][2]));
 A.shaft = (s, x, y) => { if (s.d && s.d.x !== undefined && using(s, x, y)) piece('s' + x + '_' + (y / 4 | 0)); };
 A.door = (s, g, x, y) => { if ([s.p, s.d, ...s.npcs].some(q => !(q.lift > 0) && Math.hypot(q.x - x - .5, q.y - y - .5) < 1.15)) { piece('d' + x + '_' + y + 'a'); piece('d' + x + '_' + y + 'b'); } };
@@ -996,7 +1027,7 @@ $('list').onclick = e => { const b = e.target.closest('.mail'); if (b && !b.disa
 for (const k in NAME) $('pick-' + k).onclick = () => { Sound.init(); Sound.sfx('click'); save.who = k; store(); menu(); };
 
 // ---------- Starting and ending a level
-let starting = 0, peek = 1;
+let starting = 0, peek = 1, hid = { id: null, t: 0 };
 async function start(i) {
   const turn = ++starting; if (!A.ready(i)) { const b = $('start'); if (b) b.textContent = 'Opening the office...'; await A.prep(i); if (turn !== starting) return; }
   picked = i; s = E.create(i); says = {}; parts = []; floats = []; hover = null; clock = 0; warned = -1; overview = false; pan = null; keys = {}; sel = null;
@@ -1021,13 +1052,13 @@ function end(win) {
 function sheet(h) { paused = true; $('sheetBody').innerHTML = h; $('sheet').hidden = false; const f = $('sheetBody').querySelector('button'); if (f) f.focus({ preventScroll: true }); }
 function pause() {
   if (!s || s.over || paused) return; Sound.mode('sneak');
-  sheet(`<p class="meta">On a break</p><h1>Paused</h1><ul class="help"><li><b>Move and use things</b> ${coarse ? 'Tap the floor or an object. Drag to look around.' : 'Click, or walk with the arrow keys (or WASD) and press E or Space.'}</li><li><b>Use an item</b> ${coarse ? 'Tap it in your pockets, then tap the object to use it on. Tap it again to put it back.' : 'Click it in your pockets, or press its number, then click the object to use it on. Click it again to put it back.'}</li><li><b>Lifts and stairs</b> Each door goes to one floor only. The sign says which, and its two ends share a colour. ${coarse ? 'Tap one, or just tap where you want to go.' : 'Click one, or walk up to it with the arrow keys and press Up.'}</li><li><b>Tiptoe</b> ${coarse ? 'Tap the button.' : 'Shift.'} Slower, but Dola will not hear you.</li><li><b>Hide</b> ${coarse ? 'Tap Hide' : 'Press H'} next to a plant, sofa or locker. Your own desk works too.</li><li><b>Alia keeps watch</b> She hears you walking near her, turns and shouts for Dola. Tiptoe behind her back. Right in front of her, she always sees you.</li><li><b>If Dola spots you</b> Break the line of sight, then hide.</li></ul><div class="row"><button class="go" data-do="resume">Back to work</button><button class="alt" data-do="again">Restart</button><button class="alt" data-do="mute">${save.mute ? 'Sound on' : 'Sound off'}</button><button class="alt" data-do="menu">Inbox</button></div>`);
+  sheet(`<p class="meta">On a break</p><h1>Paused</h1><ul class="help"><li><b>Move and use things</b> ${coarse ? 'Tap the floor or an object. Drag to look around.' : 'Click, or walk with the arrow keys (or WASD) and press E or Space.'}</li><li><b>Use an item</b> ${coarse ? 'Tap it in your pockets, then tap the object to use it on. Tap it again to put it back.' : 'Click it in your pockets, or press its number, then click the object to use it on. Click it again to put it back.'}</li><li><b>Lifts and stairs</b> Each door goes to one floor only. The sign says which, and its two ends share a colour. ${coarse ? 'Tap one, or just tap where you want to go.' : 'Click one, or walk up to it with the arrow keys and press Up.'}</li><li><b>Tiptoe</b> ${coarse ? 'Tap the button.' : 'Shift.'} Slower, but Dola will not hear you.</li><li><b>Hide</b> ${coarse ? 'Tap Hide' : 'Press H'} next to a plant, sofa or locker. You get into plant pots and under sofas. Your own desk works too.</li><li><b>Alia keeps watch</b> She hears you walking near her, turns and shouts for Dola. Tiptoe behind her back. Right in front of her, she always sees you.</li><li><b>If Dola spots you</b> Break the line of sight, then hide.</li></ul><div class="row"><button class="go" data-do="resume">Back to work</button><button class="alt" data-do="again">Restart</button><button class="alt" data-do="mute">${save.mute ? 'Sound on' : 'Sound off'}</button><button class="alt" data-do="menu">Inbox</button></div>`);
 }
 $('sheetBody').onclick = e => { const b = e.target.closest('[data-do]'); if (!b) return; const d = b.dataset.do; Sound.sfx('click'); if (d === 'fsok') { $('sheet').hidden = true; paused = noFull.was; } if (d === 'resume') { $('sheet').hidden = true; paused = false; } if (d === 'again') start(s.li); if (d === 'next') { picked = s.li + 1; menu(); if (innerWidth < 860) $('mail').scrollIntoView(); } if (d === 'menu') menu(); if (d === 'mute') { save.mute = !save.mute; Sound.mute(save.mute); store(); b.textContent = save.mute ? 'Sound on' : 'Sound off'; } };
 
 // ---------- Full screen. iPhone browsers refuse it for web pages, so there the button explains what does work.
 const ROOT = document.documentElement, fsOn = () => !!(document.fullscreenElement || document.webkitFullscreenElement), installed = navigator.standalone === true || matchMedia('(display-mode:fullscreen),(display-mode:standalone)').matches && !fsOn();
-const HOME = ''; // the game's own address, for players inside another page; empty until it is live
+const HOME = 'https://amrzk.github.io/per-my-last-prank/'; // the game's own address, for players inside another page
 async function fullScreen() {
   Sound.init(); Sound.sfx('click');
   try {
@@ -1159,6 +1190,15 @@ function coach() { // first level only
   if (i.includes('caps')) return sel === 'caps' ? ['f', `Now ${coarse ? 'tap' : 'click'} Dola's desk to use the keys there, while Dola is away.`] : [null, `${coarse ? 'Tap' : 'Click'} the Bag of Q keys in your pockets to pick it.`]; if (Object.values(o).some(q => q.armed)) { if (!E.concealed(s)) return ['Y', 'Prank ready. Hide and wait for Dola, or search for more.']; return [null, 'Safe. Now watch Dola walk into it.']; } return ['i', 'Good. Search other cupboards for more ideas.'];
 }
 
+// ---------- Hiding in plain sight: the plant and the sofa have a scene of their own (rooms.js)
+const SPOT = { plant: 'inPlant', sofa: 'underSofa' }, HUH = { plant: ['Has that plant grown?', 'What a healthy plant.', 'Somebody should water that.'], sofa: ['Was that sofa always so tall?', 'We need a new sofa.', 'That sofa needs a diet.'] };
+// How relaxed the player is in there: 1 with nobody about, falling to 0 as Dola gets close.
+function nerve(dt) { const d = s.d, on = (d.y / 4 | 0) === (s.p.y / 4 | 0) && Math.hypot(d.x - s.p.x, d.y - s.p.y) < 3.5 || d.exp > .05; peek += ((on ? 0 : 1) - peek) * Math.min(1, dt * 8); return peek; }
+function hiding() { // Dola passes by, finds something odd about the furniture, and leaves it at that
+  if (s.p.hide !== hid.id) { hid = { id: s.p.hide, t: clock, said: false }; peek = 1; } const o = hid.id && E.geo(s.li).byId[hid.id], lines = o && HUH[o.def.s], d = s.d;
+  if (!lines || hid.said || says.d || d.lift > 0 || clock - hid.t < 1 || d.mode === 'chase' || d.mode === 'react' || (d.y / 4 | 0) !== (s.p.y / 4 | 0) || Math.abs(d.x - s.p.x) > 2.2) return; hid.said = true; says.d = { text: lines[Math.floor(clock * 7) % lines.length], t: 2.2 };
+}
+
 // ---------- Drawing
 function marker(o, t) {
   const it = sel && E.fits(s, o) === sel && s.li === 0 ? sel : null, q = E.option(s, o, it); if (!q || q.kind === 'hide') return; const x = (o.x + o.w / 2) * T, y = A.top(o) - 6 + Math.sin(t * 3 + o.x) * 2, k = q.kind;
@@ -1168,7 +1208,7 @@ function marker(o, t) {
 function sparkle(o, t) { for (let i = 0; i < 3; i++) { const a = t * 2 + i * 2.1; A.el((o.x + o.w / 2) * T + Math.cos(a) * 24, A.top(o) + 14 + Math.sin(a) * 9, 3, 3, '#ffcf3f', 1.2); } }
 function crowd(g) { if (!g.crowd) { g.crowd = []; for (let y = 0; y < E.H; y++) for (let x = 0; x < E.W; x++) if (g.tile[y * E.W + x] === '"' && (x + (y % 2) * 2) % 3 === 0) g.crowd.push([x + .5, y + .5]); } return g.crowd; }
 function draw(dt) {
-  const L = LEVELS[s.li], g = E.geo(s.li), t = clock; A.setCtx(ctx); ctx.setTransform(1, 0, 0, 1, 0, 0); 
+  const L = LEVELS[s.li], g = E.geo(s.li), t = clock; hiding(); A.setCtx(ctx); ctx.setTransform(1, 0, 0, 1, 0, 0); 
   ctx.setTransform(dpr * cam.z, 0, 0, dpr * cam.z, dpr * (cam.ox - cam.x * cam.z), dpr * (cam.oy - cam.y * cam.z)); const a0 = toWorld(0, 0), a1 = toWorld(vw, vh); A.view = [Math.max(0, a0.x), Math.min(WW, a1.x)]; A.sheet(a0.x, a0.y, a1.x, a1.y); ctx.drawImage(bg, 0, 0, WW, HH); for (const q of doors()) if (q.down) { ctx.fillStyle = q.c; ctx.fillRect(q.X - 9, q.Y + A.SH - 15, 18, 16); } ctx.save(); A.inside(); ctx.clip();
   g.shaft.forEach((id, k) => A.shaft(s, k % E.W, k / E.W | 0, id)); for (const q of doors()) { const F = q.Y + 126; ctx.lineWidth = q.on ? 5 : 3.5; ctx.strokeStyle = q.c; ctx.beginPath(); ctx.moveTo(q.X - 26, F); ctx.lineTo(q.X - 26, F - 104); ctx.lineTo(q.X + 26, F - 104); ctx.lineTo(q.X + 26, F); ctx.stroke(); }
   for (const f of s.prints) { ctx.globalAlpha = Math.max(0, 1 - (s.t - f.t) / 14); A.el(f.x * T - 5, PY(f.y), 6, 2.6, '#ff5f4e', 0); A.el(f.x * T + 5, PY(f.y) + 4, 6, 2.6, '#ff5f4e', 0); ctx.globalAlpha = 1; }
@@ -1176,11 +1216,11 @@ function draw(dt) {
   const v = E.sight(s); if (s.d.mode !== 'react' && !s.freeze && !(s.d.lift > 0)) A.cone(s, g, s.d, v.r, v.h, s.d.mode === 'chase' ? '#ff4a3a' : s.d.exp > .05 || s.d.mode === 'inv' ? '#ff9a2e' : '#ffe14a');
   s.npcs.forEach(n => { if (n.lift > 0) return; if (!L.npcs[n.i].watch) return A.cone(s, g, n, 4.5, .6, '#8fd3f2'); if (n.shout > 0 || s.d.mode === 'chase') return; const hot = n.see > 0 ? '#ff9a2e' : '#f0a8cc'; A.cone(s, g, n, E.LOOK.r, E.LOOK.h, s.p.tip && !n.see ? '#b8b4c4' : hot); A.cone(s, g, n, E.LOOK.near, E.LOOK.wide, hot); }); s.cams.forEach((c, i) => { if (s.camOff <= 0) A.cone(s, g, { x: L.cams[i].x, y: L.cams[i].y, a: c.a }, L.cams[i].r || 4.5, .4, c.see > 0 ? '#ff4a3a' : '#c58cf0'); });
   const list = []; for (const o of g.objs) if (!o.flat) list.push([A.base(o) - 5, () => {
-    const inside = s.p.hide === o.id, X = o.x * T, Y = A.base(o) - T; ctx.save(); if (inside) { ctx.translate(Math.sin(t * 9) * .8, 0); } if (o === hover) { ctx.shadowColor = '#fff'; ctx.shadowBlur = 14 * dpr; }
-    if (inside && o.def.busy) A.person(X + o.w * T / 2, Y + 56, Math.PI / 2, look(), { t, duck: true, state: 'peek' }); if (inside && o.def.s === 'sofa') A.person(X + o.w * T / 2, Y + 56, Math.PI / 2, look(), { t, duck: true, state: 'peek' }); if (inside && o.def.s === 'plant') { const up = Math.hypot(s.d.x - s.p.x, s.d.y - s.p.y) < 3.5 || s.d.exp > .05 ? 0 : 1; peek += (up - peek) * .12; ctx.save(); ctx.beginPath(); ctx.rect(X - 30, Y - 140, 108, 150); ctx.clip(); A.person(X + T / 2, Y + 30 - peek * 13, Math.PI / 2, look(), { t, state: 'sneak', still: true }); ctx.restore(); ctx.save(); ctx.translate(X + T / 2, 0); ctx.rotate(Math.sin(t * 8) * .012); ctx.translate(-X - T / 2, 0); } A.S[o.def.s](X, Y, o.w * T, T, t, o, s); if (inside && o.def.s === 'plant') ctx.restore(); ctx.shadowBlur = 0;
+    const inside = s.p.hide === o.id, X = o.x * T, Y = A.base(o) - T; ctx.save(); if (inside && !SPOT[o.def.s]) { ctx.translate(Math.sin(t * 9) * .8, 0); } if (o === hover) { ctx.shadowColor = '#fff'; ctx.shadowBlur = 14 * dpr; }
+    if (inside && o.def.busy) A.person(X + o.w * T / 2, Y + 56, Math.PI / 2, look(), { t, duck: true, state: 'peek' }); if (!inside || !A[SPOT[o.def.s]]?.(o, look(), t, nerve(dt), t - hid.t)) A.S[o.def.s](X, Y, o.w * T, T, t, o, s); ctx.shadowBlur = 0;
     if (inside && !o.def.busy && o.def.s !== 'sofa' && o.def.s !== 'plant') { const ex = X + o.w * T / 2, ey = Y + (o.tall ? 8 : 4); A.el(ex, ey, 13, 8, A.INK, 0); if (Math.sin(t * 1.7) < .96) for (const k of [-5, 5]) { A.el(ex + k, ey, 3.8, 4.4, '#fff', 0); A.el(ex + k + Math.sin(t) * 1.4, ey, 1.7, 2, A.INK, 0); } }
     if (s.o[o.id].armed) sparkle(o, t); ctx.restore(); }]);
-  for (let y = 0; y < E.H; y++) for (let x = 0; x < E.W; x++) { const d = g.door[y * E.W + x]; if (d) list.push([PY(y) - 1, () => A.door(s, g, x, y, d === 2)]); }
+  for (let y = 0; y < E.H; y++) for (let x = 0; x < E.W; x++) { const d = g.door[y * E.W + x]; if (d) list.push([s.p.hide ? PY(y >> 2 << 2) - 99 : PY(y) - 1, () => A.door(s, g, x, y, d === 2)]); }
   const p = s.p, d = s.d, onDance = g.tile[(p.y | 0) * E.W + (p.x | 0)] === '"' && p.still > .3 && !p.act;
   const spot = s.freeze > 0 || s.over === 'lose' && s.strikes >= 3 ? caughtAt() : null; if (spot) list.push([Math.max(PY(p.y), PY(d.y)) + 3, () => drawCaught(spot, t)]);
   if (!spot && !p.hide && !(p.lift > 0)) list.push([PY(p.y) + 3, () => { if (p.boxOn) return A.boxman(p.x * T, PY(p.y) + 6, p.moving, t); ctx.globalAlpha = p.safe > 0 && s.t > 2.5 ? .55 + Math.sin(t * 16) * .3 : 1; A.person(p.x * T, PY(p.y) + 3, onDance || s.over === 'win' ? Math.PI / 2 : p.a, look(), { t, dist: p.dist, state: s.over === 'win' ? 'celebrate' : p.act ? 'interact' : onDance ? 'dance' : p.tip ? 'sneak' : '', still: p.tip && !p.moving, moving: p.moving, fast: d.mode === 'chase', duck: p.tip, dance: onDance, up: onDance, hat: save.logos.length >= 7, wide: d.mode === 'chase' }); ctx.globalAlpha = 1; }]);
