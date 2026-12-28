@@ -233,6 +233,7 @@ All CC0 (public domain). VSCO 2 CE and VCSL are real instruments recorded by Ver
 - talk-reem-4.mp3: DCClar_stac_A#4_v2_rr1_sum.wav (VSCO 2 CE)
 - talk-reem-5.mp3: DCClar_stac_F3_v2_rr1_sum.wav (VSCO 2 CE)
 - talk-reem-6.mp3: DCClar_stac_D4_v2_rr1_sum.wav (VSCO 2 CE)
+- ring.mp3: Triangle1_Roll_rr1_Mid.wav (VCSL), two bursts
 - alarm.mp3: Main_BallWhistle_Short-001.wav, Agogo_High_v3_rr1_Mid.wav, Agogo_Low_v2_rr1_Mid.wav (VCSL)
 - dark.mp3: Trombone_Fall_F2_1.wav, bdrum_muted_ff_1.wav (VSCO 2 CE)
 - steam.mp3: Cabasa1_Rub_v2_rr1_Mid.wav, Main_TrainMed_Short-001.wav (VCSL)
